@@ -24,9 +24,13 @@ input,textarea{width:100%;box-sizing:border-box}
 .view,#menu{display:none}.view.show,#menu.show{display:block}
 #splash{position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:9}
 #splash b{background:#3b5998;color:#fff;padding:1.4rem 1.8rem;border-radius:8px;font-size:1.6rem}
+[hidden]{display:none!important}
+#log{display:flex;flex-direction:column}#log p{margin:.3rem 0;margin-right:2rem}
+#log p.me{background:var(--main);color:var(--on);margin-right:0;margin-left:2rem}
+#log button{align-self:flex-start}
 </style></head><body><div id="splash"><b>Bible Study AI Assistant</b></div><main>
 <button id="burger" aria-label="Menu">☰</button>
-<div id="menu" class="list"><button data-v="home">Intro</button><button data-v="library">Library</button></div>
+<div id="menu" class="list"><button data-v="home">Intro</button><button data-v="library">Library</button><button data-v="chat">Chat</button></div>
 <section id="home" class="view show">
 <p><a href="https://www.jw.org" target="_blank" rel="noopener">Visit jw.org</a></p>
 <h1>I’m your Jehovah’s Witness AI assistant.</h1>
@@ -41,15 +45,15 @@ input,textarea{width:100%;box-sizing:border-box}
 <p><a href="https://www.jw.org" target="_blank" rel="noopener">Visit jw.org</a></p></section>
 <section id="study" class="view"><h2 id="bt"></h2><small id="prog"></small><div class="list" id="list"></div>
 <section id="lesson"></section>
-<h2>Ask your teacher</h2>
+<h2>My notes</h2>
+<textarea id="notes" rows="4" placeholder="What did you learn today?" aria-label="My notes"></textarea>
+<small>Notes and progress stay in this browser.</small>
+</section><section id="chat" class="view"><h2>Chat with your teacher</h2>
 <div id="log" aria-live="polite"></div>
 <input id="q" placeholder="Ask a Bible question" aria-label="Your question">
 <div class="row"><button class="go" id="ask">Ask</button><button id="call">📞 Call teacher</button></div>
 <div class="row" id="calling" hidden><button class="go" id="mic">🎤 Speak</button><button id="yes">I understand</button><button id="no">I don’t understand</button></div>
 <small id="cn"></small>
-<h2>My notes</h2>
-<textarea id="notes" rows="4" placeholder="What did you learn today?" aria-label="My notes"></textarea>
-<small>Notes and progress stay in this browser.</small>
 </section></main><script>
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -153,19 +157,19 @@ $('books').replaceChildren(...BOOKS.map((k,n)=>{const d=el('div',''),b=el('butto
 setTimeout(()=>$('splash').remove(),2500);
 $('notes').value=load('notes','');$('notes').oninput=e=>save('notes',e.target.value);
 let sample=null,hist=[],busy=false;
-const ready=fetch('/api/ai').then(r=>r.json()).then(j=>{if(j.on)sample=async m=>{const code=load('code','')||prompt('Enter the class code')||'';const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json','x-app-code':encodeURIComponent(code)},body:JSON.stringify(m)});save('code',r.status===401?'':code);if(!r.ok)throw 0;return r.json()}});
+const ready=fetch('/api/ai').then(r=>{if(!r.ok)throw 'setup check '+r.status;return r.json()}).then(j=>{if(j.on)sample=async m=>{const code=load('code','')||prompt('Enter the class code')||'';const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json','x-app-code':encodeURIComponent(code)},body:JSON.stringify(m),signal:AbortSignal.timeout(70000)});save('code',r.status===401?'':code);if(!r.ok)throw r.status===401?'wrong class code':'server error '+r.status;return r.json()}});
 async function ask(text){
- if(busy)return;busy=true;
- const out=el('p','Thinking…');$('log').append(el('p','You: '+text),out);out.scrollIntoView({block:'nearest'});
- await ready;
- if(!sample){out.textContent='The AI teacher isn’t available in this view. The lessons and voice still work.';busy=false;return}
+ if(busy)return;busy=true;view('chat');
+ const out=el('p','Thinking…');$('log').append(el('p',text,'me'),out);out.scrollIntoView({block:'nearest'});
+ try{await ready}catch(e){out.textContent='The teacher isn’t connected ('+e+'). Check that api/ai.py is in your GitHub repository.';busy=false;return}
+ if(!sample){out.textContent='The teacher is off. Add GEMINI_API_KEY and APP_CODE in Vercel, then redeploy.';busy=false;return}
  const rules='You are a kind Bible study teacher in an unofficial app for learning in the style of Jehovah’s Witnesses. Explain in line with their beliefs, in your own words, in under 120 words, plain text. Cite Bible references; do not invent quotes or copy publications. Teach the way a Witness conducts a Bible study: ask what the learner thinks first, direct them to read the scripture, help them reason on it with simple illustrations, have them explain it in their own words, and encourage them to apply it. Use the name Jehovah. Ask one question at a time. After explaining, check whether the learner understands; if not, explain more simply with a new example. You are not an official representative; for doctrine questions you are unsure of, point to jw.org or congregation elders. For health or safety matters, urge the person to get qualified help.'+(now===null?'':' Current lesson: '+L[now][0]);
  const msgs=[...hist.slice(-8),{role:'user',content:text}];
  msgs[0]={role:'user',content:rules+'\n\n'+msgs[0].content};
  try{const r=await sample(msgs,{cache:false,onText:o=>out.textContent=o.text});
   out.textContent=r.text;if(!$('calling').hidden)say(r.text);hist.push({role:'user',content:text},{role:'assistant',content:r.text});
   const b=el('button','Read this answer');b.onclick=()=>say(r.text);out.after(b)}
- catch(e){out.textContent='The teacher couldn’t answer. Please wait a moment and try again.'}
+ catch(e){out.textContent='The teacher couldn’t answer ('+e+'). Please try again.'}
  busy=false}
 $('call').onclick=()=>{const on=$('calling').hidden;if(on&&busy)return;$('calling').hidden=!on;$('call').textContent=on?'End call':'📞 Call teacher';$('cn').textContent='';if(on){say('Calling your teacher.');ask('Start our spoken Bible study call. Greet me and ask me one question.')}else syn&&syn.cancel()};
 $('yes').onclick=()=>ask('I understand. Ask me a question to check.');
