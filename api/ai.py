@@ -13,8 +13,7 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(data).encode())
 
-    def do_GET(self):
-        self.send({"on": bool(KEY and CODE)})
+    self.send({"on": bool(KEY and CODE), "key": bool(KEY), "code": bool(CODE)})
 
     def do_POST(self):
         if not CODE or unquote(self.headers.get("x-app-code", "")) != CODE:
