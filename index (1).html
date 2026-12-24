@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bible Study Helper</title>
+<meta name="claude:search" content="An unofficial AI Bible study app for learning in the Jehovah’s Witness style. It has short lessons, a teacher that reads aloud in a female or male voice, a question chat, progress and notes.">
+<link href="https://fonts.googleapis.com/css2?family=Literata:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3f5fb;--card:#fff;--ink:#1c2140;--soft:#555d80;--line:#d5d9ea;--main:#3b3f8f;--on:#fff;--glow:#f2c14e;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131630;--card:#1d2142;--ink:#eceefb;--soft:#aab0d6;--line:#333961;--main:#a9adff;--on:#14173a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#131630;--card:#1d2142;--ink:#eceefb;--soft:#aab0d6;--line:#333961;--main:#a9adff;--on:#14173a}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1,h2{font-family:Literata,Georgia,serif;line-height:1.25}
+h1{font-size:1.5rem;border-left:5px solid var(--glow);padding-left:.8rem}
+small{color:var(--soft)}
+button,input,textarea{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:.55rem .8rem}
+button{cursor:pointer}
+.on,.go{background:var(--main);color:var(--on);border-color:var(--main)}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.7rem 0}
+.list button{display:block;width:100%;text-align:left;margin:.4rem 0}
+blockquote{margin:1rem 0;padding:.8rem 1rem;background:var(--card);border-left:4px solid var(--glow);font-family:Literata,Georgia,serif}
+input,textarea{width:100%;box-sizing:border-box}
+#log p{background:var(--card);padding:.7rem;border-radius:10px;white-space:pre-wrap}
+.view,#menu{display:none}.view.show,#menu.show{display:block}
+#splash{position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:9}
+#splash b{background:#3b5998;color:#fff;padding:1.4rem 1.8rem;border-radius:8px;font-size:1.6rem}
+</style></head><body><div id="splash"><b>Bible Study AI Assistant</b></div><main>
+<button id="burger" aria-label="Menu">☰</button>
+<div id="menu" class="list"><button data-v="home">Intro</button><button data-v="library">Library</button></div>
+<section id="home" class="view show">
+<p><a href="https://www.jw.org" target="_blank" rel="noopener">Visit jw.org</a></p>
+<h1>I’m your Jehovah’s Witness AI assistant.</h1>
+<p>We can learn from the Bible, get closer to Jehovah and dig deeper in Bible studies.</p>
+<small>Unofficial study helper. Not made or approved by Jehovah’s Witnesses or Watch Tower. AI can make mistakes, so check your Bible and jw.org.</small>
+<div class="row">
+<button id="f" aria-pressed="true">Female voice</button><button id="m" aria-pressed="false">Male voice</button><button id="hello">Hear the intro</button><button id="stop">Stop</button></div>
+<small id="vn"></small>
+<blockquote id="daily"></blockquote>
+</section>
+<section id="library" class="view"><h2>Library: Bible study</h2><div id="books"></div>
+<p><a href="https://www.jw.org" target="_blank" rel="noopener">Visit jw.org</a></p></section>
+<section id="study" class="view"><h2 id="bt"></h2><small id="prog"></small><div class="list" id="list"></div>
+<section id="lesson"></section>
+<h2>Ask your teacher</h2>
+<div id="log" aria-live="polite"></div>
+<input id="q" placeholder="Ask a Bible question" aria-label="Your question">
+<div class="row"><button class="go" id="ask">Ask</button><button id="call">📞 Call teacher</button></div>
+<div class="row" id="calling" hidden><button class="go" id="mic">🎤 Speak</button><button id="yes">I understand</button><button id="no">I don’t understand</button></div>
+<small id="cn"></small>
+<h2>My notes</h2>
+<textarea id="notes" rows="4" placeholder="What did you learn today?" aria-label="My notes"></textarea>
+<small>Notes and progress stay in this browser.</small>
+</section></main><script>
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let L=[];
+const BOOKS0=[["2 Timothy 3:16", "Every scripture inspired of God is also profitable for teaching, for reproof, for correction, for instruction which is in righteousness."], ["Psalm 83:18", "That they may know that thou alone, whose name is Jehovah, Art the Most High over all the earth."], ["James 4:8", "Draw nigh to God, and he will draw nigh to you."], ["Philippians 4:6", "In nothing be anxious; but in everything by prayer and supplication with thanksgiving let your requests be made known unto God."]];
+const V=[["Psalm 119:105","Thy word is a lamp unto my feet, And light unto my path."],...BOOKS0];
+let male=false,done=[],key='done0';
+const syn=window.speechSynthesis;
+function say(t){
+ if(!syn){$('vn').textContent='This browser can’t read aloud. Try opening the page in Chrome or Safari.';return}
+ syn.cancel();
+ const u=new SpeechSynthesisUtterance(t),en=syn.getVoices().filter(v=>v.lang.startsWith('en'));
+ const re=male?/\bmale|daniel|david|alex|fred|george|mark|aaron|arthur/i:/female|samantha|zira|karen|victoria|moira|susan|martha/i;
+ const v=en.find(v=>re.test(v.name));
+ if(v){u.voice=v;$('vn').textContent=''}else{u.pitch=male?.6:1.2;$('vn').textContent='No matching voice found on this device, so the pitch is adjusted instead.'}
+ u.rate=.95;syn.speak(u)}
+if(syn)syn.getVoices();
+for(const id of['f','m'])$(id).onclick=()=>{male=id==='m';for(const x of['f','m']){$(x).className=(x==='m')===male?'on':'';$(x).setAttribute('aria-pressed',(x==='m')===male)}say(male?'This is the male voice.':'This is the female voice.')};
+$('f').className='on';
+$('hello').onclick=()=>say('I’m your Jehovah’s Witness A I assistant. We can learn from the Bible, get closer to Jehovah and dig deeper in Bible studies.');
+$('stop').onclick=()=>syn&&syn.cancel();
+const d=V[new Date().getDate()%V.length];$('daily').textContent='Today’s verse, '+d[0]+': “'+d[1]+'” (American Standard Version)';
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+let now=null;
+function list(){$('list').replaceChildren(...L.map((l,i)=>{const b=el('button',(done.includes(i)?'✓ ':'')+(i+1)+'. '+l[0]);b.onclick=()=>open(i);return b}));$('prog').textContent=done.length+' of '+L.length+' finished'}
+function open(i){now=i;const[t,r,v,x,q]=L[i];
+ const read=el('button','Read aloud','go'),fin=el('button','Mark finished'),row=el('div','','row'),a=el('textarea','');
+ a.rows=3;a.placeholder='Your answer';a.setAttribute('aria-label','Your answer');
+ read.onclick=()=>say([t,r,v,x,q].join('. '));
+ fin.onclick=()=>{if(!done.includes(i))done.push(i);save(key,done);list()};
+ const talk=el('button','Discuss my answer');talk.onclick=()=>a.value.trim()&&ask('My answer to "'+q+'": '+a.value.trim());
+ row.append(read,talk,fin);
+ const nw=el('a','Read '+r+' in the New World Translation on jw.org');nw.href='https://www.jw.org/en/library/bible/';nw.target='_blank';nw.rel='noopener';
+ $('lesson').replaceChildren(el('h2',t),nw,el('blockquote',v?r+': “'+v+'”':r),el('p',x),el('p',q),a,row);
+ $('lesson').scrollIntoView()}
+const BOOKS=[{"title": "Getting started with the Bible", "lessons": [["How can the Bible help you?", "2 Timothy 3:16", "Every scripture inspired of God is also profitable for teaching, for reproof, for correction, for instruction which is in righteousness.", "The Bible is more than history. It can guide your choices, correct wrong thinking and give you hope.", "Where in your life would you like guidance right now?"], ["What is God\u2019s name?", "Psalm 83:18", "That they may know that thou alone, whose name is Jehovah, Art the Most High over all the earth.", "God has a personal name, Jehovah. Using a name is part of getting to know someone.", "How does knowing God\u2019s name change the way you think of him?"], ["How can you get closer to Jehovah?", "James 4:8", "Draw nigh to God, and he will draw nigh to you.", "Friendship takes two. Reading what God says and talking to him are steps toward him, and he invites you to take them.", "What is one step you can take this week?"], ["How should you pray?", "Philippians 4:6", "In nothing be anxious; but in everything by prayer and supplication with thanksgiving let your requests be made known unto God.", "You can bring Jehovah your worries and your thanks, in your own words.", "What would you like to thank him for today?"]]}];
+BOOKS[0].lessons.push(...`Who wrote the Bible?|2 Peter 1:21|How did God guide the writers?
+Can you trust Bible prophecy?|Isaiah 46:10|Why does fulfilled prophecy matter?
+Where did life come from?|Revelation 4:11|What in nature moves you?
+What is God like?|Exodus 34:6|Which quality draws you to him?
+Does God care about you?|1 Peter 5:7|What worry can you give him?
+What is God’s greatest quality?|1 John 4:8|How have you seen love?
+Can you be God’s friend?|James 2:23|What makes a good friend?
+Does God listen to prayer?|Psalm 65:2|When do you find it easiest to pray?
+The model prayer|Matthew 6:9-13|What comes first in this prayer?
+Reading the Bible daily|Joshua 1:8|When could you read each day?
+Thinking deeply on what you read|Psalm 1:2,3|What did you last think about?
+Meeting with others|Hebrews 10:24,25|How can company encourage you?
+Who is Jesus?|Matthew 16:16|How would you describe him?
+Jesus’ life before earth|John 8:58|What does this tell you about him?
+Jesus the teacher|Matthew 7:28,29|Why did people listen?
+Jesus’ compassion|Mark 1:40-42|Who needs your compassion?
+Why did Jesus die?|Matthew 20:28|What does his sacrifice mean to you?
+Jesus was raised|1 Corinthians 15:3-8|Why do the witnesses matter?
+Remembering Jesus’ death|Luke 22:19|How can you show gratitude?
+What is God’s Kingdom?|Daniel 2:44|What would a perfect ruler do?
+When the Kingdom rules|Revelation 21:3,4|Which promise means most to you?
+A paradise earth|Psalm 37:29|What would you do there?
+Why is there suffering?|James 1:13|What have you wondered about this?
+What happens at death?|Ecclesiastes 9:5|How does this compare with what you heard before?
+Hope of resurrection|John 5:28,29|Whom do you hope to see?
+The angels|Psalm 103:20|What work do angels do?
+Resisting the Devil|James 4:7|What helps you stand firm?
+God’s purpose for people|Genesis 1:28|What did God want for us?
+True worship|John 4:23,24|What does worship with truth mean?
+Love identifies Jesus’ followers|John 13:35|How can you show this love?
+Sharing the good news|Matthew 24:14|Whom could you tell?
+Using God’s name|Romans 10:13|What does calling on his name involve?
+Showing love for God|1 John 5:3|Which command helps you most?
+Making wise decisions|Proverbs 3:5,6|What decision are you facing?
+Being honest|Hebrews 13:18|When is honesty hard?
+Work and money|Hebrews 13:5|What helps you be content?
+The gift of life|Psalm 36:9|How can you value life?
+The sacredness of blood|Acts 15:28,29|What questions do you have?
+Clean habits|2 Corinthians 7:1|What habit would you improve?
+Marriage|Matthew 19:4-6|What keeps a marriage strong?
+Raising children|Deuteronomy 6:6,7|How can parents teach daily?
+Honoring parents|Ephesians 6:1-3|How can you show honor?
+Forgiving others|Colossians 3:13|Is someone hard to forgive?
+Controlling your speech|Ephesians 4:29|Whom could you build up today?
+Choosing friends|Proverbs 13:20|Who helps you do good?
+Choosing entertainment|Philippians 4:8|How do you decide what to watch?
+Modest appearance|1 Timothy 2:9|What does your appearance say?
+Alcohol and self-control|Proverbs 20:1|Why is self-control wise?
+Peace with others|Romans 12:18|Where can you make peace?
+Staying neutral|John 17:16|What does being no part of the world mean?
+Facing opposition|Matthew 5:10-12|What gives you courage?
+Repentance and mercy|Isaiah 55:7|What does this say about God?
+Dedicating your life to God|Matthew 16:24|What would this mean for you?
+Baptism|Matthew 28:19,20|What questions do you have about it?
+Enduring faithfully|Matthew 24:13|What helps you keep going?
+Keep growing|Philippians 3:16|What is your next goal?`.split('\n').map(s=>{const[t,r,q]=s.split('|');return[t,r,'','Read '+r+' in your Bible. Think about what it teaches, then answer.',q]}));
+const elf=el('details','');elf.append(el('summary','Enjoy Life Forever! (opens on jw.org)'),...Array.from({length:60},(_,i)=>{const n=i+1,s=n<13?1:n<34?2:n<48?3:4,a=el('a','Lesson '+n),p=el('p','');a.href='https://www.jw.org/en/library/books/enjoy-life-forever/section-'+s+'/lesson-'+String(n).padStart(2,'0')+'/';a.target='_blank';a.rel='noopener';p.append(a);return p}));$('library').append(elf);
+const view=v=>{for(const s of document.querySelectorAll('.view'))s.classList.toggle('show',s.id===v);$('menu').classList.remove('show')};
+$('burger').onclick=()=>$('menu').classList.toggle('show');
+for(const b of $('menu').children)b.onclick=()=>view(b.dataset.v);
+$('books').replaceChildren(...BOOKS.map((k,n)=>{const d=el('div',''),b=el('button','Start Bible study','go');
+ b.onclick=()=>{L=k.lessons;key='done'+n;done=load(key,[]);now=null;hist=[];$('lesson').replaceChildren();$('log').replaceChildren();$('bt').textContent=k.title;list();view('study')};
+ d.append(el('h2',k.title),b);return d}));
+setTimeout(()=>$('splash').remove(),2500);
+$('notes').value=load('notes','');$('notes').oninput=e=>save('notes',e.target.value);
+let sample=null,hist=[],busy=false;
+const ready=fetch('/api/ai').then(r=>{if(!r.ok)throw 'setup check '+r.status;return r.json()}).then(j=>{if(j.on)sample=async m=>{const code=load('code','')||prompt('Enter the class code')||'';const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json','x-app-code':encodeURIComponent(code)},body:JSON.stringify(m),signal:AbortSignal.timeout(70000)});save('code',r.status===401?'':code);if(!r.ok)throw r.status===401?'wrong class code':'server error '+r.status;return r.json()}});
+async function ask(text){
+ if(busy)return;busy=true;
+ const out=el('p','Thinking…');$('log').append(el('p','You: '+text),out);out.scrollIntoView({block:'nearest'});
+ try{await ready}catch(e){out.textContent='The teacher isn’t connected ('+e+'). Check that api/ai.py is in your GitHub repository.';busy=false;return}
+ if(!sample){out.textContent='The teacher is off. Add GEMINI_API_KEY and APP_CODE in Vercel, then redeploy.';busy=false;return}
+ const rules='You are a kind Bible study teacher in an unofficial app for learning in the style of Jehovah’s Witnesses. Explain in line with their beliefs, in your own words, in under 120 words, plain text. Cite Bible references; do not invent quotes or copy publications. Teach the way a Witness conducts a Bible study: ask what the learner thinks first, direct them to read the scripture, help them reason on it with simple illustrations, have them explain it in their own words, and encourage them to apply it. Use the name Jehovah. Ask one question at a time. After explaining, check whether the learner understands; if not, explain more simply with a new example. You are not an official representative; for doctrine questions you are unsure of, point to jw.org or congregation elders. For health or safety matters, urge the person to get qualified help.'+(now===null?'':' Current lesson: '+L[now][0]);
+ const msgs=[...hist.slice(-8),{role:'user',content:text}];
+ msgs[0]={role:'user',content:rules+'\n\n'+msgs[0].content};
+ try{const r=await sample(msgs,{cache:false,onText:o=>out.textContent=o.text});
+  out.textContent=r.text;if(!$('calling').hidden)say(r.text);hist.push({role:'user',content:text},{role:'assistant',content:r.text});
+  const b=el('button','Read this answer');b.onclick=()=>say(r.text);out.after(b)}
+ catch(e){out.textContent='The teacher couldn’t answer ('+e+'). Please try again.'}
+ busy=false}
+$('call').onclick=()=>{const on=$('calling').hidden;if(on&&busy)return;$('calling').hidden=!on;$('call').textContent=on?'End call':'📞 Call teacher';$('cn').textContent='';if(on){say('Calling your teacher.');ask('Start our spoken Bible study call. Greet me and ask me one question.')}else syn&&syn.cancel()};
+$('yes').onclick=()=>ask('I understand. Ask me a question to check.');
+$('no').onclick=()=>ask('I don’t understand. Please explain it more simply.');
+$('mic').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition,no=()=>{$('cn').textContent='The Speak button can’t use the microphone here. Tap the question box and use the microphone on your keyboard, then tap Ask.';$('q').focus()};
+ if(!R)return no();syn&&syn.cancel();const rec=new R();rec.lang='en-US';rec.onresult=e=>ask(e.results[0][0].transcript);rec.onerror=no;try{rec.start();$('cn').textContent='Listening…'}catch(e){no()}};
+$('ask').onclick=()=>{const t=$('q').value.trim();if(t&&!busy){$('q').value='';ask(t)}};
+$('q').onkeydown=e=>e.key==='Enter'&&$('ask').click();
+</script></body></html>
